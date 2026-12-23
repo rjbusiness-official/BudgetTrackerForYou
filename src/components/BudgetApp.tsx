@@ -2,7 +2,7 @@
 import AmountVisibilityButton from "./AmountVisibilityButton";
 import AmountInput from "./AmountInput";
 import { useAmountPrivacy } from "@/src/context/AmountPrivacyContext";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { HashRouter, Navigate, NavLink, Route, Routes, useLocation } from "react-router-dom";
 import { ArrowLeft, ArrowDown, ArrowUp, ArrowRightLeft, CalendarDays, CheckCircle, CreditCard, Heart, Landmark, LayoutDashboard, ChevronRight, LogOut, Pencil, PhilippinePeso, PiggyBank, Receipt, ShoppingCart, Target, Trash2, TrendingDown, TrendingUp, Wallet } from "lucide-react";
@@ -93,6 +93,14 @@ function AppShell() {
   const data = useActiveFinance();
   const { signOut } = useAuth();
   const location = useLocation();
+  const mainRef = useRef<HTMLElement>(null);
+
+  useLayoutEffect(() => {
+    // Desktop scrolls the content panel; mobile scrolls the document.
+    mainRef.current?.scrollTo({ top: 0, left: 0, behavior: "instant" });
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  }, [location.pathname]);
+
   const showBack = location.pathname !== "/";
   return (
     <div
@@ -117,14 +125,14 @@ function AppShell() {
           <nav aria-label="Main navigation" className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-hidden">
             <NavLink to="/dashboard" className={({isActive}) => cn("flex shrink-0 items-center gap-3 rounded-full px-4 py-3.5 text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#249fff]", isActive ? "bg-[#1e1e29] text-white" : "text-[#4e5263] hover:bg-[#f2f0fa]")}><LayoutDashboard size={20} strokeWidth={1.6}/><span>Dashboard</span></NavLink>
             <div className="contents lg:grid lg:min-h-0 lg:content-start lg:gap-2 lg:overflow-y-auto lg:overscroll-contain">
-            {([{to:"/expenses",label:"Todays Expense",icon:Receipt},{to:"/income",label:"Money In",icon:PhilippinePeso},{to:"/transfers",label:"Transfer Funds",icon:ArrowRightLeft},{to:"/receivables",label:"Receivables",icon:Landmark},{to:"/debts",label:"Debts",icon:CreditCard},{to:"/savings",label:"Savings",icon:PiggyBank},{to:"/wallets",label:"Wallets",icon:Wallet}]).map(({to,label,icon:Icon})=><NavLink key={to} to={to} className={({isActive})=>cn("flex items-center gap-3 rounded-full px-4 py-3.5 text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#249fff]",isActive?"bg-[#1e1e29] text-white":"text-[#4e5263] hover:bg-[#f2f0fa]")}><Icon size={20} strokeWidth={1.6}/><span>{label}</span></NavLink>)}
+            {([{to:"/expenses",label:"Todays Expense",icon:Receipt},{to:"/income",label:"Money In",icon:PhilippinePeso},{to:"/transfers",label:"Transfer Funds",icon:ArrowRightLeft},{to:"/receivables",label:"Receivables",icon:Landmark},{to:"/debts",label:"Debts",icon:CreditCard},{to:"/savings",label:"Savings",icon:PiggyBank},{to:"/wallets",label:"Wallets",icon:Wallet},{to:"/transactions",label:"Transaction History",icon:Receipt}]).map(({to,label,icon:Icon})=><NavLink key={to} to={to} className={({isActive})=>cn("flex items-center gap-3 rounded-full px-4 py-3.5 text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#249fff]",isActive?"bg-[#1e1e29] text-white":"text-[#4e5263] hover:bg-[#f2f0fa]")}><Icon size={20} strokeWidth={1.6}/><span>{label}</span></NavLink>)}
             </div>
           </nav>
           <div className="mt-auto hidden shrink-0 pt-10 lg:block"><div className="rounded-[24px] bg-[#e3dcf6] p-5"><span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-white/70 text-[#7956b5]"><Heart size={22}/></span><h2 className="mt-4 text-lg font-semibold">Building a future.</h2><p className="mt-2 text-sm leading-6 text-[#5d5573]">A part of all you earn is yours to keep.</p><NavLink to="/income" className="mt-5 inline-flex items-center gap-2 text-sm font-semibold">plan your salary <ChevronRight size={16}/></NavLink></div></div>
         </aside>
 
 
-          <main className="min-w-0 pb-3 lg:col-start-2 lg:row-start-2 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:px-1" tabIndex={0}>
+          <main ref={mainRef} className="min-w-0 pb-3 lg:col-start-2 lg:row-start-2 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:px-1" tabIndex={0}>
           <Routes>
             <Route path="/" element={<Navigate to="/dashboard" replace />} />
             <Route path="/dashboard" element={<DashboardPage />} />
@@ -182,11 +190,6 @@ function DashboardPage() {
   const currentMonth = useCurrentBudgetMonth();
   const monthlyExpenses = state.expenses.filter(expense => expense.date.startsWith(currentMonth));
   const monthlySalaries = state.incomes.filter(income => income.date.startsWith(currentMonth) && (income.type === "Salary" || income.source === "Salary"));
-  const [activityPage, setActivityPage] = useState(1);
-  const transactions = buildTransactions(state);
-  const activityPageCount = Math.max(1, Math.ceil(transactions.length / 5));
-  const currentActivityPage = Math.min(activityPage, activityPageCount);
-  const recentActivity = transactions.slice((currentActivityPage - 1) * 5, currentActivityPage * 5);
   const remainingFor = (person: "Ruru" | "Joselle") => sum(allWalletMethods(state).map(method => Math.round(walletBalance(state, person, method) * 100))) / 100;
   const ruruRemaining = remainingFor("Ruru");
   const joselleRemaining = remainingFor("Joselle");
@@ -222,16 +225,6 @@ function DashboardPage() {
     </Panel>
     <ReceivablesSummary activeOnly />
     <WalletBalances />
-    <Panel>
-      <h2 className="text-lg font-semibold">Recent activity</h2>
-      <div className="mt-4 grid gap-2">{recentActivity.map(t => <LedgerRow key={t.type + ":" + t.id} left={t.description} meta={formatShortDate(t.date) + " | " + t.type + " | " + t.person} amount={t.amount} />)}{!transactions.length ? <EmptyState title="No activity yet" description="Start by recording Money In." /> : null}</div>
-      {activityPageCount > 1 && <nav aria-label="Recent activity pagination" className="mt-4 flex flex-wrap items-center justify-between gap-3">
-        <Button variant="secondary" disabled={currentActivityPage === 1} onClick={() => setActivityPage(currentActivityPage - 1)}>Previous</Button>
-        <span className="text-sm text-slate-500" aria-live="polite">Page {currentActivityPage} of {activityPageCount}</span>
-        <Button variant="secondary" disabled={currentActivityPage === activityPageCount} onClick={() => setActivityPage(currentActivityPage + 1)}>Next</Button>
-      </nav>}
-      <NavLink to="/transactions" className="mt-4 inline-block text-sm font-semibold text-violet-700">View all activity</NavLink>
-    </Panel>
   </div>;
 }
 
