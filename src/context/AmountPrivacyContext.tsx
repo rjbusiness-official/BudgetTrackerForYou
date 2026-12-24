@@ -9,8 +9,8 @@ type AmountPrivacy = { hidden: boolean; formatCurrency: (value: number) => strin
 const AmountPrivacyContext = createContext<AmountPrivacy>({ hidden: false, formatCurrency: currency, changeVisibility: async () => { throw new Error("Sign in again to change amount visibility."); } });
 
 export function AmountPrivacyProvider({ children, verifyPassword }: { children: ReactNode; verifyPassword: (password: string) => Promise<void> }) {
-  // Every signed-in session starts hidden, regardless of the previous visibility choice.
-  const [hidden, setHidden] = useState(true);
+  // Every signed-in session starts with amounts visible.
+  const [hidden, setHidden] = useState(false);
   const verifying = useRef(false);
   const changeVisibility = useCallback(async (password: string) => {
     if (verifying.current) throw new Error("Password verification is already in progress.");
