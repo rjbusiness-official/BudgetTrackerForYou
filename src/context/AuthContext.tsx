@@ -164,7 +164,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 {submitting ? "Signing in..." : "Sign in"}
               </Button>
             </form>
-            <p className="mt-4 text-sm text-slate-500">Use your username and password. Administrators sign in with their email address.</p>
           </section>
         </main>
       </AuthContext.Provider>
