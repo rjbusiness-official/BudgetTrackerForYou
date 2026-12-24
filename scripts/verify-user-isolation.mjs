@@ -70,12 +70,14 @@ try {
   }
   const [ownerA, ownerB] = accounts;
   const [clientA, clientB] = clients;
-  const ownSave = await clientA.from("user_budgets").upsert({ owner_id: ownerA, budget_state: { verification: "private-to-a" } });
+  const householdA = { verification: "private-to-a", profile: { husbandName: "Alex", wifeName: "Sam" }, walletMethods: ["Cash", "Custom Family Wallet"] };
+  const ownSave = await clientA.from("user_budgets").upsert({ owner_id: ownerA, budget_state: householdA });
   assert.equal(ownSave.error, null);
   const ownRead = await clientA.from("user_budgets").select("owner_id,budget_state");
   assert.equal(ownRead.error, null);
   assert.equal(ownRead.data.length, 1);
   assert.equal(ownRead.data[0].owner_id, ownerA);
+  assert.deepEqual(ownRead.data[0].budget_state, householdA);
   const otherRead = await clientB.from("user_budgets").select("owner_id,budget_state").eq("owner_id", ownerA);
   assert.equal(otherRead.error, null);
   assert.equal(otherRead.data.length, 0);
@@ -86,8 +88,15 @@ try {
   const adminRead = await admin.from("user_budgets").select("owner_id").eq("owner_id", ownerA);
   assert.equal(adminRead.error, null);
   assert.equal(adminRead.data.length, 0);
-  const saveB = await clientB.from("user_budgets").upsert({ owner_id: ownerB, budget_state: { verification: "private-to-b" } });
+  const householdB = { verification: "private-to-b", profile: { husbandName: "Jamie", wifeName: "Taylor" }, walletMethods: ["Bank"] };
+  const saveB = await clientB.from("user_budgets").upsert({ owner_id: ownerB, budget_state: householdB });
   assert.equal(saveB.error, null);
+  const readB = await clientB.from("user_budgets").select("budget_state").single();
+  assert.deepEqual(readB.data.budget_state, householdB);
+  const removedWalletA = { ...householdA, walletMethods: ["Cash"] };
+  assert.equal((await clientA.from("user_budgets").upsert({ owner_id: ownerA, budget_state: removedWalletA })).error, null);
+  assert.deepEqual((await clientA.from("user_budgets").select("budget_state").single()).data.budget_state, removedWalletA);
+  assert.deepEqual((await clientB.from("user_budgets").select("budget_state").single()).data.budget_state, householdB);
   await clientB.auth.updateUser({ data: { role: "admin" } });
   const denied = await clientB.functions.invoke("admin-users", { body: { action: "list" } });
   assert.ok(denied.error);
@@ -95,7 +104,7 @@ try {
   const anonymous = createClient(url, publicKey, options);
   const signup = await anonymous.auth.signUp({ email: `unapproved-${Date.now()}@example.invalid`, password: "This-is-only-a-disabled-signup-test!" });
   assert.ok(signup.error);
-  console.log("PASS: admin email login, username account creation, normal username login, name/username changes with unchanged identity, private read/write, cross-account denial, admin budget isolation, metadata forgery denial, and disabled public signup.");
+  console.log("PASS: admin email login, username account creation, normal username login, name/username changes with unchanged identity, private household names and wallet additions/deletions, cross-account denial, admin budget isolation, metadata forgery denial, and disabled public signup.");
 } finally {
   const failures = [];
   for (const client of clients) {

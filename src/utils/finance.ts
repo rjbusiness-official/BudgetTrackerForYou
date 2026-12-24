@@ -478,6 +478,14 @@ export const allWalletMethods = (state: BudgetState) => normalizeWalletMethods([
   ...(state.fundTransfers || []).flatMap(item => [item.fromMethod, item.toMethod])
 ]);
 
+export const visibleWalletMethods = (state: BudgetState) => allWalletMethods(state).filter(method =>
+  getWalletMethods(state).includes(method) || (["Ruru", "Joselle"] as const).some(person => walletBalance(state, person, method) !== 0)
+);
+
+export const walletRemovalError = (state: BudgetState, method: string) =>
+  (["Ruru", "Joselle"] as const).some(person => walletBalance(state, person, method) !== 0) || state.savingsGoals.some(goal => goal.paymentMethod === method && goal.currentSavings > 0)
+    ? "Transfer or clear this account's remaining balance before deleting it." : "";
+
 
 
 export const fundTransferError = (state: BudgetState, transfer: Omit<FundTransfer, "id">): string => {

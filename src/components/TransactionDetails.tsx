@@ -1,4 +1,5 @@
 "use client";
+import { personLabel } from "@/src/utils/household";
 import { useAmountPrivacy } from "@/src/context/AmountPrivacyContext";
 
 import { useEffect, useRef } from "react";
@@ -20,10 +21,10 @@ export default function TransactionDetails({ state, transaction, onClose }: { st
     ["Vendor / record", details.vendor],
     ["Amount", formatCurrency(transaction.amount)],
     ["Date", formatShortDate(transaction.date) + (transaction.date.includes("T") ? " · " + transaction.date.slice(11, 16) : "")],
-    ["Paid by / account owner", details.person],
+    ["Paid by / account owner", personLabel(state, details.person)],
     ["Source wallet", details.wallet],
     ...(details.destination ? [["Destination wallet / allocation", details.destination]] : []),
-    ...(details.payee ? [["Payee / recipient", details.payee]] : []),
+    ...(details.payee ? [["Payee / recipient", ["Debt Payment", "Fund Transfer"].includes(transaction.type) ? personLabel(state, details.payee) : details.payee]] : []),
     ["Type", transaction.type],
     ["Category", transaction.category],
     ["Comments", details.comments],

@@ -1,4 +1,5 @@
 "use client";
+import { personLabel } from "@/src/utils/household";
 import AmountInput from "./AmountInput";
 import { useAmountPrivacy } from "@/src/context/AmountPrivacyContext";
 
@@ -37,13 +38,13 @@ export default function DebtPaymentForm({ debt }: { debt: Debt }) {
     {debt.remainingBalance > 0 && !open && <Button onClick={() => { setNotice(""); setOpen(true); }}>Record Payment</Button>}
     {open && debt.remainingBalance > 0 && <form onSubmit={submit} className="grid gap-3 rounded-2xl border border-[#c8e7ff] bg-[#f5fbff] p-4 sm:grid-cols-2">
       <p className="text-sm text-slate-600 sm:col-span-2">Pay this debt using money already in your account.</p>
-      <Field label="Paid by"><select className={inputClass} value={person} onChange={e => setPerson(e.target.value as "Ruru" | "Joselle")}><option>Ruru</option><option>Joselle</option></select></Field>
+      <Field label="Paid by"><select className={inputClass} value={person} onChange={e => setPerson(e.target.value as "Ruru" | "Joselle")}><option value="Ruru">{personLabel(state, "Ruru")}</option><option value="Joselle">{personLabel(state, "Joselle")}</option></select></Field>
       <Field label="Pay from account"><select className={inputClass} required value={method} onChange={e => setMethod(e.target.value)}><option value="" disabled>Select account</option>{methods.map(item => <option key={item}>{item}</option>)}</select></Field>
       <p className="text-sm sm:col-span-2">Available balance: <strong>{formatCurrency(available)}</strong></p>
       <Field label="Payment amount"><AmountInput className={inputClass} required type="number" min="0.01" max={debt.remainingBalance} step="0.01" value={amount} onChange={e => setAmount(e.target.value)} /></Field>
       <Field label="Payment date"><input className={inputClass} required type="date" value={date} onChange={e => setDate(e.target.value)} /></Field>
       <Field label="Notes (optional)"><input className={inputClass} value={notes} onChange={e => setNotes(e.target.value)} /></Field>
-      <div className="flex flex-wrap items-end gap-2 sm:col-span-2"><Button type="submit" confirm={"Record a payment of " + formatCurrency(payment || 0) + " for " + debt.name + " from " + person + " · " + method + "?"}>Save Payment</Button><Button variant="secondary" onClick={() => { setOpen(false); setNotice(""); }}>Cancel</Button></div>
+      <div className="flex flex-wrap items-end gap-2 sm:col-span-2"><Button type="submit" confirm={"Record a payment of " + formatCurrency(payment || 0) + " for " + debt.name + " from " + personLabel(state, person) + " · " + method + "?"}>Save Payment</Button><Button variant="secondary" onClick={() => { setOpen(false); setNotice(""); }}>Cancel</Button></div>
     </form>}
     {notice && <p role="status" className="mt-3 text-sm">{notice}</p>}
   </div>;

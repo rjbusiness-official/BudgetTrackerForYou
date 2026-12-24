@@ -1,6 +1,6 @@
 # Budget Tracker
 
-A responsive budget tracker for Ruru and Joselle. It supports cutoff-based income recording, expenses, bills, debts, savings goals, family share, reports, and transaction history.
+A responsive budget tracker with a private household workspace for each account. Customize husband and wife names in Settings and add or delete wallet names from Wallets. It supports cutoff-based income recording, expenses, bills, debts, savings goals, family share, reports, and transaction history.
 
 The app can run locally during development and can also be deployed to GitHub Pages while using Supabase for login and cloud database sync.
 

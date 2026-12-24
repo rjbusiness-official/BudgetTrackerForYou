@@ -6,15 +6,18 @@ import ts from "typescript";
 
 const source = await readFile(new URL("../src/components/Receivables.tsx",import.meta.url),"utf8");
 const compiled = ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText;
+const householdSource = await readFile(new URL("../src/utils/household.ts", import.meta.url), "utf8");
+const household = await import("data:text/javascript;base64," + Buffer.from(ts.transpileModule(householdSource, { compilerOptions: { module: ts.ModuleKind.ESNext } }).outputText).toString("base64"));
 function harness() {
  const values=[];let cursor=0;const calls=[];
- const state={receivables:[{id:"loan",borrowerName:"Alex",amount:300,date:"2026-11-08"}],savingsGoals:[{id:"goal",name:"Savings",owner:"Combined",currentSavings:100}],receivablePayments:[]};
+ const state={profile:{husbandName:"Alex",wifeName:"Sam"},receivables:[{id:"loan",borrowerName:"Alex",amount:300,date:"2026-11-08"}],savingsGoals:[{id:"goal",name:"Savings",owner:"Combined",currentSavings:100}],receivablePayments:[]};
  const exports={};
  vm.runInNewContext(compiled,{exports,require(name){
   if(name==="react")return {useState(initial){const index=cursor++;if(!(index in values))values[index]=typeof initial==="function"?initial():initial;return [values[index],value=>{values[index]=value;}];}};
   if(name==="react/jsx-runtime")return {jsx:(type,props)=>({type,props}),jsxs:(type,props)=>({type,props})};
   if(name.includes("AmountPrivacyContext"))return {useAmountPrivacy:()=>({hidden:false,formatCurrency:String})};
   if(name.includes("BudgetContext"))return {useBudget:()=>({state,sync:{isLoading:false},actions:{lendMoney:r=>{calls.push(r);return "";},receiveReceivable:r=>{calls.push(r);return "";}}})};
+  if(name.includes("household"))return household;
   if(name.includes("finance"))return {getWalletMethods:()=>["Cash"],walletBalance:()=>1000,formatCurrency:String,formatShortDate:v=>v,getActiveCutoff:()=>({id:"current"}),receivableBalance:()=>200};
   return {};
  }});
@@ -61,4 +64,13 @@ test("repayment destination lists savings and submits the selected savings accou
  h.nodes(tree).find(n=>n.type==="form").props.onSubmit({preventDefault(){}});
  assert.equal(h.calls[0].goalId,"goal");assert.equal(h.calls[0].amount,200);
  assert.equal(h.calls[0].paymentMethod,"");
+});
+
+test("custom household names label wallet options while preserving owner values",()=>{
+ const h=harness();const tree=h.render("default");
+ const options=h.field(tree,"Wallet / Savings").props.children.flat();
+ const husband=options.find(n=>n.props?.value===JSON.stringify(["Ruru","Cash"]));
+ const wife=options.find(n=>n.props?.value===JSON.stringify(["Joselle","Cash"]));
+ assert.match(JSON.stringify(husband),/Alex/);assert.doesNotMatch(JSON.stringify(husband.props.children),/Ruru/);
+ assert.match(JSON.stringify(wife),/Sam/);assert.doesNotMatch(JSON.stringify(wife.props.children),/Joselle/);
 });

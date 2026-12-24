@@ -280,7 +280,11 @@ function AccountBudgetProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const updateProfile = useCallback((profile: Partial<CoupleProfile>) => {
-    setState((current) => ({ ...current, profile: { ...current.profile, ...profile, currency: "PHP", theme: "light" } }));
+    setState((current) => ({
+      ...current,
+      profile: { ...current.profile, ...profile, currency: "PHP", theme: "light" },
+      users: current.users.map(person => ({ ...person, name: (person.role === "husband" ? profile.husbandName : profile.wifeName) ?? person.name }))
+    }));
   }, []);
 
   const resetDemoData = useCallback(async (password: string) => {

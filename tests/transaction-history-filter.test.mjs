@@ -17,7 +17,7 @@ test('category changes remove other categories despite shared record IDs and sel
   const values = [];
   let cursor = 0;
   const context = {
-    transactionDetails: (_, transaction) => ({ person: transaction.person, wallet: transaction.wallet || 'Not recorded', destination: transaction.destination }), Button: 'button', React, Intl, Date, inputClass: '', PageHeader: 'header', Panel: 'section', StatusBadge: 'span', MoneyDisplay: 'span', TransactionDetails: 'dialog',
+    personLabel: (_, person) => person, transactionDetails: (_, transaction) => ({ person: transaction.person, wallet: transaction.wallet || 'Not recorded', destination: transaction.destination }), Button: 'button', React, Intl, Date, inputClass: '', PageHeader: 'header', Panel: 'section', StatusBadge: 'span', MoneyDisplay: 'span', TransactionDetails: 'dialog',
     formatShortDate: value => value, useActiveFinance: () => ({ state: {} }), buildTransactions: () => records,
     useState: initial => { const index = cursor++; if (!(index in values)) values[index] = initial; return [values[index], value => { values[index] = value; }]; },
   };

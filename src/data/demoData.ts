@@ -13,8 +13,8 @@ export const createDemoBudgetState = (): BudgetState => {
   return {
   dataRevision: budgetDataRevision,
   users: [
-    { id: "budget-owner", householdId: "my-household", name: "You", role: "husband" },
-    { id: "budget-partner", householdId: "my-household", name: "Partner", role: "wife" }
+    { id: "budget-owner", householdId: "my-household", name: "Husband", role: "husband" },
+    { id: "budget-partner", householdId: "my-household", name: "Wife", role: "wife" }
   ],
   household: {
     id: "my-household",
@@ -23,8 +23,8 @@ export const createDemoBudgetState = (): BudgetState => {
     wifeUserId: "budget-partner"
   },
   profile: {
-    husbandName: "You",
-    wifeName: "Partner",
+    husbandName: "Husband",
+    wifeName: "Wife",
     currency: "PHP",
     cutoff1Start: 1,
     cutoff1End: 15,
