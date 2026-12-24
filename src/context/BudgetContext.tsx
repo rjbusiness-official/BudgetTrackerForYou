@@ -31,7 +31,7 @@ import { normalizeBillCategories } from "@/src/utils/monthlyBills";
 import { applyReceivable, applyReceivablePayment, receivableError, receivablePaymentError, migrateLendingExpenses } from "@/src/utils/finance";
 import type { Receivable, ReceivablePayment } from "@/src/types/budget";
 
-const storageKey = "budget-tracker-v4-ruru-joselle-empty";
+const storageKey = "budget-tracker-for-you-v1-empty";
 
 interface SalaryWorkflowInput {
  income: Omit<Income, "id">;
@@ -103,10 +103,7 @@ const BudgetContext = createContext<BudgetContextValue | null>(null);
 
 const hasId = <T extends object>(value: T): value is T & { id: string } => "id" in value && typeof value.id === "string" && Boolean(value.id);
 
-const legacyStorageKeys = [
-  "cutoff-household-budget-v2-ruru-joselle",
-  "budget-tracker-v3-ruru-joselle-clean"
-];
+const legacyStorageKeys: string[] = [];
 
 const demoRecordIds = new Set([
   "inc-ruru-salary",

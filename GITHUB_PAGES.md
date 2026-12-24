@@ -1,31 +1,37 @@
-﻿# GitHub Pages + Supabase Deployment
+# BudgetTrackerForYou: GitHub Pages + Supabase
 
-This project has two build paths:
+This copy uses its own Supabase project: `ntvaylvjqeculcgdsanw`.
+The original BudgetTracker project and database are separate.
 
-- `npm run dev` and `npm run build` keep the current Vinext/Sites workflow for local development.
-- `npm run build:github` creates a static GitHub Pages build in `dist-github`.
+## Authentication
 
-## One-time Supabase setup
+In the BudgetTrackerForYou Supabase project, open Authentication > Users > Add user > Create new user.
+Use `rj.business0416@gmail.com`, choose a strong new password, and enable Auto Confirm User.
+The app accepts username `narding` or the user's email address.
+Do not store passwords or service-role keys in this repository.
 
-1. In Supabase Auth, create this user:
-   - Email: `rj.business0416@gmail.com`
-   - Password: `041625`
-2. In the Supabase SQL Editor, run `supabase/household_budgets.sql`.
+## Database
 
-The frontend uses the Supabase publishable key only. Do not add a service role key to GitHub or frontend code.
+The `public.household_budgets` table is configured with row level security.
+Signed-in users can read and modify only rows whose owner_id matches their user ID.
+The new app uses household ID `budget-tracker-for-you-household` and a separate browser cache.
+No original budget records have been copied.
 
-## GitHub Pages setup
+## Deployment
 
-1. Push this repository to GitHub.
-2. In the repository, open Settings > Pages.
-3. Under Build and deployment, set Source to GitHub Actions.
-4. Push to `main`, or run the workflow manually from the Actions tab.
+1. In BudgetTrackerForYou on GitHub, open Settings > Pages.
+2. Set Source to GitHub Actions.
+3. Push to main or run Deploy Budget Tracker to GitHub Pages from Actions.
 
-The workflow publishes `dist-github` to GitHub Pages and keeps Supabase as the database/auth backend.
+The workflow runs `npm ci` and `npm run build:github`, then publishes `dist-github`.
+Only the frontend publishable key is included in the workflow.
 
-## Custom domain or user page
+## Local preview
 
-The workflow uses `GITHUB_PAGES_BASE_PATH: ./`, which works well for repository pages and hash routing. If you prefer an absolute base path, change it in `.github/workflows/deploy-pages.yml`:
+Set the VITE_SUPABASE values in .env.local, then run:
 
-- User site or custom domain: `/`
-- Repository site: `/<repo-name>/`
+```sh
+npm ci
+npm run build:github
+npm run preview:github
+```

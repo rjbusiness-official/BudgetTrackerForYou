@@ -16,9 +16,9 @@ concurrency:
 
 env:
   GITHUB_PAGES_BASE_PATH: ./
-  VITE_SUPABASE_URL: https://wxwvboixefdivnnjaobn.supabase.co
-  VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_d_rBZOYt4_SpFGMXlu8fig_6YD7Xj54
-  VITE_SUPABASE_HOUSEHOLD_ID: ruru-joselle-household
+  VITE_SUPABASE_URL: https://ntvaylvjqeculcgdsanw.supabase.co
+  VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_uCz3jk8-fsDv1gVZrLJDkA_YyC4rosn
+  VITE_SUPABASE_HOUSEHOLD_ID: budget-tracker-for-you-household
   VITE_SUPABASE_LOGIN_USERNAME: narding
   VITE_SUPABASE_LOGIN_EMAIL: rj.business0416@gmail.com
 

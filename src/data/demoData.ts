@@ -1,4 +1,4 @@
-import type { BudgetState } from "@/src/types/budget";
+﻿import type { BudgetState } from "@/src/types/budget";
 
 export const budgetDataRevision = "empty-budget-2026-10-15-reset-3";
 
@@ -8,11 +8,11 @@ const nextCutoffId = "cutoff-2026-09-16";
 export const createDemoBudgetState = (): BudgetState => ({
   dataRevision: budgetDataRevision,
   users: [
-    { id: "user-ruru", householdId: "ruru-joselle-household", name: "Ruru", role: "husband" },
-    { id: "user-joselle", householdId: "ruru-joselle-household", name: "Joselle", role: "wife" }
+    { id: "user-ruru", householdId: "budget-tracker-for-you-household", name: "Ruru", role: "husband" },
+    { id: "user-joselle", householdId: "budget-tracker-for-you-household", name: "Joselle", role: "wife" }
   ],
   household: {
-    id: "ruru-joselle-household",
+    id: "budget-tracker-for-you-household",
     name: "Ruru and Joselle Household",
     husbandUserId: "user-ruru",
     wifeUserId: "user-joselle"
