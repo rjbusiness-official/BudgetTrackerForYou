@@ -1,4 +1,3 @@
-import { readFile } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import assert from "node:assert/strict";
@@ -18,12 +17,15 @@ const privileged = createClient(url, serverKey, options);
 const admin = createClient(url, publicKey, options);
 const accounts = [];
 const clients = [];
-const loginFile = await readFile(new URL("../outputs/admin-login.txt", import.meta.url), "utf8");
-const password = /^Password: (.+)$/m.exec(loginFile)?.[1]?.trim();
-if (!password) throw new Error("The local admin login file is unavailable.");
+let testAdminId;
+const adminEmail = `verification_admin_${Date.now()}@example.invalid`;
+const password = `Bt!${randomBytes(24).toString("base64url")}9aZ`;
 
 try {
-  const signIn = await admin.auth.signInWithPassword({ email: "rj.business0416@gmail.com", password });
+  const temporaryAdmin = await privileged.auth.admin.createUser({ email: adminEmail, password, email_confirm: true, app_metadata: { role: "admin" }, user_metadata: { display_name: "Disposable verification admin" } });
+  if (temporaryAdmin.error) throw new Error("Unable to create the disposable verification admin.");
+  testAdminId = temporaryAdmin.data.user.id;
+  const signIn = await admin.auth.signInWithPassword({ email: adminEmail, password });
   if (signIn.error) throw new Error("Admin verification sign-in failed.");
   assert.equal(signIn.data.user.app_metadata.role, "admin");
   const list = await admin.functions.invoke("admin-users", { body: { action: "list" } });
@@ -31,16 +33,40 @@ try {
   assert.ok(list.data.users.some((user) => user.id === signIn.data.user.id));
 
   for (const suffix of ["a", "b"]) {
-    const email = `budget-verification-${Date.now()}-${suffix}@example.invalid`;
+    const username = `verify_${Date.now()}_${suffix}`;
+
     const testPassword = `Bt!${randomBytes(24).toString("base64url")}9aZ`;
-    const created = await admin.functions.invoke("admin-users", { body: { action: "create", name: "Disposable verification account", email, password: testPassword } });
+    const created = await admin.functions.invoke("admin-users", { body: { action: "create", name: "Disposable verification account", username, password: testPassword } });
     if (created.error) throw new Error("The deployed admin function could not create a normal account.");
     accounts.push(created.data.user.id);
     const client = createClient(url, publicKey, options);
     clients.push(client);
-    const session = await client.auth.signInWithPassword({ email, password: testPassword });
+    const usernameLogin = await client.functions.invoke("username-login", { body: { username, password: testPassword } });
+    if (usernameLogin.error) throw new Error("Username login failed.");
+    const session = await client.auth.setSession(usernameLogin.data.session);
     if (session.error) throw new Error("A created normal account could not sign in.");
     assert.equal(session.data.user.app_metadata.role, "user");
+    const initialEmail = session.data.user.email;
+    const loginDirectory = await client.from("account_usernames").select("username").single();
+    assert.equal(loginDirectory.data.username, username);
+    const updatedName = await client.auth.updateUser({ data: { display_name: "Updated test name" } });
+    assert.equal(updatedName.error, null);
+    assert.equal(updatedName.data.user.user_metadata.display_name, "Updated test name");
+    const renamed = `${username}_new`;
+    const rename = await client.functions.invoke("account-profile", { body: { username: renamed, password: testPassword } });
+    assert.equal(rename.error, null);
+    const refreshed = await client.auth.refreshSession();
+    assert.equal(refreshed.data.user.id, created.data.user.id);
+    assert.equal(refreshed.data.user.email, initialEmail);
+    const renamedDirectory = await client.from("account_usernames").select("username").single();
+    assert.equal(renamedDirectory.data.username, renamed);
+    const relogin = createClient(url, publicKey, options);
+    const renamedLogin = await relogin.functions.invoke("username-login", { body: { username: renamed, password: testPassword } });
+    assert.equal(renamedLogin.error, null);
+    const newSession = await relogin.auth.setSession(renamedLogin.data.session);
+    assert.equal(newSession.error, null);
+    assert.equal(newSession.data.user.id, created.data.user.id);
+    await relogin.auth.signOut({ scope: "local" });
   }
   const [ownerA, ownerB] = accounts;
   const [clientA, clientB] = clients;
@@ -69,7 +95,7 @@ try {
   const anonymous = createClient(url, publicKey, options);
   const signup = await anonymous.auth.signUp({ email: `unapproved-${Date.now()}@example.invalid`, password: "This-is-only-a-disabled-signup-test!" });
   assert.ok(signup.error);
-  console.log("PASS: admin login, account listing and creation, normal-user login, private read/write, cross-account denial, admin budget isolation, metadata forgery denial, and disabled public signup.");
+  console.log("PASS: admin email login, username account creation, normal username login, name/username changes with unchanged identity, private read/write, cross-account denial, admin budget isolation, metadata forgery denial, and disabled public signup.");
 } finally {
   const failures = [];
   for (const client of clients) {
@@ -81,6 +107,10 @@ try {
     if (result.error) failures.push("test account removal");
   }
   await admin.auth.signOut();
+  if (testAdminId) {
+    const removed = await privileged.auth.admin.deleteUser(testAdminId);
+    if (removed.error) failures.push("test admin removal");
+  }
   if (failures.length) throw new Error(`Verification cleanup needs attention: ${failures.join(", ")}`);
   console.log("Cleanup complete: disposable test accounts and their budget rows removed.");
 }

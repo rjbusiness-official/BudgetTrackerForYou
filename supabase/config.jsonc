@@ -5,6 +5,12 @@
     "enable_signup": false
   },
   "functions": {
+    "username-login": {
+      "verify_jwt": false
+    },
+    "account-profile": {
+      "verify_jwt": true
+    },
     "admin-users": {
       "verify_jwt": true
     }

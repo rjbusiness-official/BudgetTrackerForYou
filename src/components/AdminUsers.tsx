@@ -7,7 +7,7 @@ import { useAuth } from "@/src/context/AuthContext";
 import { supabase } from "@/src/lib/supabase";
 import { Button, Field, PageHeader, Panel, inputClass } from "./ui";
 
-interface Account { id: string; email: string; name: string; role: string; createdAt: string }
+interface Account { id: string; email: string; username: string; name: string; role: string; createdAt: string }
 interface AdminResult { users?: Account[]; user?: Account; hasMore?: boolean; error?: string }
 
 async function adminRequest(input: Record<string, unknown>): Promise<AdminResult> {
@@ -75,9 +75,9 @@ export default function AdminUsers() {
     setError("");
     setNotice("");
     try {
-      const result = await adminRequest({ action: "create", name: fields.get("name"), email: fields.get("email"), password: fields.get("password") });
+      const result = await adminRequest({ action: "create", name: fields.get("name"), username: fields.get("username"), password: fields.get("password") });
       form.reset();
-      setNotice(`Account created for ${result.user?.email}. They can sign in with their email and password.`);
+      setNotice(`Account created for ${result.user?.username}. They can sign in with their username and password.`);
       await refresh(1);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Unable to create user."); }
     finally { locked.current = false; setSubmitting(false); }
@@ -89,7 +89,7 @@ export default function AdminUsers() {
       <h2 className="text-lg font-semibold">Create user</h2>
       <form className="mt-4 grid gap-4 sm:grid-cols-2" onSubmit={createUser}>
         <Field label="Name"><input className={inputClass} name="name" maxLength={80} autoComplete="off" required /></Field>
-        <Field label="Email address"><input className={inputClass} name="email" type="email" maxLength={254} autoComplete="off" required /></Field>
+        <Field label="Username"><input className={inputClass} name="username" minLength={3} maxLength={32} pattern="[a-zA-Z][a-zA-Z0-9_]{2,31}" autoCapitalize="none" spellCheck={false} autoComplete="off" required /><span className="text-xs text-slate-500">3-32 letters, numbers or underscores. Start with a letter.</span></Field>
         <Field label="Password"><input className={inputClass} name="password" type="password" minLength={12} maxLength={128} autoComplete="new-password" required /><span className="text-xs text-slate-500">At least 12 characters. Share it privately with the user.</span></Field>
         <div className="flex items-end"><Button type="submit" disabled={submitting} confirm={false}>{submitting ? "Creating account…" : "Create user"}</Button></div>
       </form>
@@ -100,8 +100,8 @@ export default function AdminUsers() {
       <div className="flex items-center justify-between gap-3"><h2 className="text-lg font-semibold">Accounts</h2><Button variant="secondary" disabled={loading} onClick={() => refresh(page)}>Refresh</Button></div>
       <p className="mt-2 text-sm text-slate-500">This list shows account details. Financial records stay private to each account.</p>
       <div className="mt-4 overflow-x-auto"><table className="w-full text-left text-sm">
-        <thead><tr className="border-b text-slate-500"><th className="p-3">Name</th><th className="p-3">Email</th><th className="p-3">Role</th></tr></thead>
-        <tbody>{users.map((account) => <tr key={account.id} className="border-b border-slate-100"><td className="p-3">{account.name || "—"}</td><td className="p-3">{account.email}</td><td className="p-3 capitalize">{account.role}</td></tr>)}</tbody>
+        <thead><tr className="border-b text-slate-500"><th className="p-3">Name</th><th className="p-3">Login</th><th className="p-3">Role</th></tr></thead>
+        <tbody>{users.map((account) => <tr key={account.id} className="border-b border-slate-100"><td className="p-3">{account.name || "—"}</td><td className="p-3">{account.role === "admin" ? account.email : account.username}</td><td className="p-3 capitalize">{account.role}</td></tr>)}</tbody>
       </table></div>
       {loading ? <p role="status" className="mt-3 text-sm">Loading accounts…</p> : !users.length ? <p className="mt-3 text-sm text-slate-500">No accounts to display.</p> : null}
       <div className="mt-4 flex items-center gap-3"><Button variant="secondary" disabled={loading || page === 1} onClick={() => refresh(page - 1)}>Previous</Button><span className="text-sm">Page {page}</span><Button variant="secondary" disabled={loading || !hasMore} onClick={() => refresh(page + 1)}>Next</Button></div>

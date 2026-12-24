@@ -10,6 +10,7 @@ import { Heart, PhilippinePeso } from "lucide-react";
 import { Button, Field, cn, inputClass } from "@/src/components/ui";
 import { isSupabaseConfigured, supabase, supabaseUrl, supabasePublishableKey } from "@/src/lib/supabase";
 import { accountName, isAdminUser } from "@/src/lib/account";
+import { normalizeUsername, validUsername } from "@/supabase/functions/_shared/usernames.mjs";
 
 type AuthStatus = "checking" | "signed-out" | "signed-in";
 
@@ -17,6 +18,8 @@ interface AuthContextValue {
   user: SupabaseUser | null;
   username: string;
   isAdmin: boolean;
+  accountUsername: string;
+  refreshAccount: () => Promise<void>;
   signOut: () => Promise<void>;
   verifyPassword: (password: string) => Promise<void>;
 }
@@ -25,6 +28,7 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<SupabaseUser | null>(null);
+  const [accountUsername, setAccountUsername] = useState("");
   const [status, setStatus] = useState<AuthStatus>(isSupabaseConfigured ? "checking" : "signed-out");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -33,11 +37,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!supabase) return;
     let alive = true;
 
-    supabase.auth.getSession().then(({ data, error: sessionError }) => {
+    const authClient = supabase;
+    authClient.auth.getSession().then(async ({ data, error: sessionError }) => {
+      const verified = data.session ? await authClient.auth.getUser() : null;
       if (!alive) return;
       if (sessionError) setError("Your session could not be restored. Please sign in again.");
-      setUser(data.session?.user || null);
-      setStatus(data.session?.user ? "signed-in" : "signed-out");
+      setUser(verified?.data.user || null);
+      setStatus(verified?.data.user ? "signed-in" : "signed-out");
     }).catch(() => {
       if (!alive) return;
       setError("Unable to restore your session. Please sign in again.");
@@ -45,6 +51,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
 
     const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (_event === "INITIAL_SESSION") return;
       setUser(session?.user || null);
       setStatus(session?.user ? "signed-in" : "signed-out");
     });
@@ -67,11 +74,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setError("");
     setSubmitting(true);
     const form = new FormData(event.currentTarget);
-    const email = String(form.get("email") || "").trim();
+    const login = String(form.get("login") || "").trim();
+    const isEmailLogin = login.includes("@");
+    const username = normalizeUsername(login);
+    if (!isEmailLogin && !validUsername(username)) {
+      setError("Enter your username, or use your email if you are the admin.");
+      setSubmitting(false);
+      return;
+    }
+    const email = login.toLowerCase();
     const password = String(form.get("password") || "");
     try {
-      const { error: signInError } = await supabase.auth.signInWithPassword({ email, password });
-      if (signInError) setError("Login failed. Please check your email and password.");
+      if (!isEmailLogin) {
+        const result = await supabase.functions.invoke("username-login", { body: { username, password } });
+        if (result.error || !result.data?.session) { setError("Login failed. Please check your username and password."); return; }
+        const session = await supabase.auth.setSession(result.data.session);
+        if (session.error) setError("Unable to start your session. Please retry.");
+        return;
+      }
+      const { data, error: signInError } = await supabase.auth.signInWithPassword({ email, password });
+      if (signInError) setError("Login failed. Please check your login and password.");
+      else if (isEmailLogin && !isAdminUser(data.user)) {
+        await supabase.auth.signOut({ scope: "local" });
+        setError("Please use your username to sign in.");
+      }
     } catch {
       setError("Unable to connect. Please try again.");
     } finally {
@@ -87,7 +113,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await verifyResetPassword(verificationClient.auth, user, password);
   }, [user]);
 
-  const value = useMemo<AuthContextValue>(() => ({ user, username: accountName(user), isAdmin: isAdminUser(user), signOut, verifyPassword }), [signOut, user, verifyPassword]);
+  const refreshAccount = useCallback(async () => {
+    if (!supabase || !user) return;
+    const result = await supabase.from("account_usernames").select("username").eq("user_id", user.id).maybeSingle();
+    if (result.error) throw new Error("Unable to load your username. Please retry.");
+    setAccountUsername(result.data?.username || "");
+  }, [user]);
+  useEffect(() => {
+    if (!supabase || !user) return;
+    let active = true;
+    supabase.from("account_usernames").select("username").eq("user_id", user.id).maybeSingle().then(({ data }) => {
+      if (active) setAccountUsername(data?.username || "");
+    });
+    return () => { active = false; };
+  }, [user]);
+  const value = useMemo<AuthContextValue>(() => ({ user, username: accountName(user), isAdmin: isAdminUser(user), accountUsername, refreshAccount, signOut, verifyPassword }), [signOut, user, verifyPassword, accountUsername, refreshAccount]);
 
   if (!isSupabaseConfigured) {
     return <AuthShell title="Supabase setup needed" message="Add your Supabase URL and publishable key before logging in." />;
@@ -113,8 +153,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               </div>
             </div>
             <form className="mt-6 grid gap-4" onSubmit={signIn}>
-              <Field label="Email address">
-                <input className={inputClass} name="email" type="email" autoComplete="username" required />
+              <Field label="Username or admin email">
+                <input className={inputClass} name="login" autoComplete="username" autoCapitalize="none" spellCheck={false} required />
               </Field>
               <Field label="Password">
                 <input className={inputClass} name="password" type="password" autoComplete="current-password" required />
@@ -124,7 +164,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 {submitting ? "Signing in..." : "Sign in"}
               </Button>
             </form>
-            <p className="mt-4 text-sm text-slate-500">Use the account created by your administrator. Your budget is private to your account.</p>
+            <p className="mt-4 text-sm text-slate-500">Use your username and password. Administrators sign in with their email address.</p>
           </section>
         </main>
       </AuthContext.Provider>
