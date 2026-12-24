@@ -18,9 +18,6 @@ env:
   GITHUB_PAGES_BASE_PATH: ./
   VITE_SUPABASE_URL: https://ntvaylvjqeculcgdsanw.supabase.co
   VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_uCz3jk8-fsDv1gVZrLJDkA_YyC4rosn
-  VITE_SUPABASE_HOUSEHOLD_ID: budget-tracker-for-you-household
-  VITE_SUPABASE_LOGIN_USERNAME: narding
-  VITE_SUPABASE_LOGIN_EMAIL: rj.business0416@gmail.com
 
 jobs:
   build:
@@ -40,6 +37,9 @@ jobs:
 
       - name: Build static site
         run: npm run build:github
+
+      - name: Check account types and security tests
+        run: npm run typecheck:github && npm run test:accounts
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5

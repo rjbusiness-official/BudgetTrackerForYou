@@ -1,6 +1,8 @@
 ﻿"use client";
 import AmountVisibilityButton from "./AmountVisibilityButton";
 import AmountInput from "./AmountInput";
+import AdminUsers from "./AdminUsers";
+import AccountSecurity from "./AccountSecurity";
 import { useAmountPrivacy } from "@/src/context/AmountPrivacyContext";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
@@ -90,8 +92,8 @@ function AppLoading() {
 }
 
 function AppShell() {
-  const data = useActiveFinance();
-  const { signOut } = useAuth();
+  const { sync, retrySave } = useBudget();
+  const { signOut, username, isAdmin } = useAuth();
   const location = useLocation();
   const mainRef = useRef<HTMLElement>(null);
 
@@ -115,7 +117,7 @@ function AppShell() {
       <div className="mx-auto grid min-h-[calc(100vh-48px)] w-full max-w-[1600px] lg:max-w-none gap-5 rounded-[36px] bg-[#f0f0f2] p-2 lg:h-full lg:min-h-0 lg:grid-cols-[235px_minmax(0,1fr)] lg:grid-rows-[auto_minmax(0,1fr)] lg:overflow-hidden lg:p-3">
           <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-[26px] bg-white px-5 py-4 lg:col-start-2 lg:row-start-1 shadow-[0_8px_30px_rgba(30,30,40,0.04)]">
             <div className="flex items-center gap-3">{showBack ? <BackToChoices /> : <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#f1f1f3]"><CalendarDays size={20}/></span>}<p className="text-sm text-[#696979]">{new Intl.DateTimeFormat("en-PH",{weekday:"short",month:"short",day:"numeric",year:"numeric",timeZone:"Asia/Manila"}).format(new Date())}</p></div>
-            <div className="flex items-center gap-3"><span className="hidden text-sm font-medium sm:block">{data.state.profile.husbandName} & {data.state.profile.wifeName}</span><span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#e3dcf6] text-sm font-semibold" aria-hidden="true">{data.state.profile.husbandName.slice(0,1)}{data.state.profile.wifeName.slice(0,1)}</span><Button variant="ghost" confirm="Sign out of your budget tracker?" onClick={signOut}><span className="inline-flex items-center gap-2 whitespace-nowrap"><LogOut size={17} aria-hidden="true" /><span>Sign out</span></span></Button></div>
+            <div className="flex items-center gap-3"><span className="hidden text-sm font-medium sm:block">{username}{isAdmin ? " · Admin" : ""}</span><span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#e3dcf6] text-sm font-semibold" aria-hidden="true">{username.slice(0,1).toUpperCase()}</span><Button variant="ghost" confirm="Sign out of your budget tracker?" onClick={signOut}><span className="inline-flex items-center gap-2 whitespace-nowrap"><LogOut size={17} aria-hidden="true" /><span>Sign out</span></span></Button></div>
           </header>
         <aside className="flex flex-col rounded-[28px] bg-white p-4 lg:col-start-1 lg:row-start-1 lg:row-span-2 lg:min-h-0 lg:overflow-hidden">
           <NavLink to="/" className="flex shrink-0 items-center gap-2 px-1 py-5">
@@ -123,6 +125,8 @@ function AppShell() {
             <span className="text-lg font-bold tracking-tight text-[#191923]">Budget Tracker</span>
           </NavLink>
           <nav aria-label="Main navigation" className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-hidden">
+            <NavLink to="/account" className={({ isActive }) => cn("flex shrink-0 items-center gap-3 rounded-full px-4 py-3.5 text-sm font-medium", isActive ? "bg-[#1e1e29] text-white" : "text-[#4e5263] hover:bg-[#f2f0fa]")}><Wallet size={20} /><span>Account</span></NavLink>
+            {isAdmin ? <NavLink to="/admin/users" className={({ isActive }) => cn("flex shrink-0 items-center gap-3 rounded-full px-4 py-3.5 text-sm font-medium", isActive ? "bg-[#1e1e29] text-white" : "text-[#4e5263] hover:bg-[#f2f0fa]")}><Heart size={20} /><span>Manage users</span></NavLink> : null}
             <NavLink to="/dashboard" className={({isActive}) => cn("flex shrink-0 items-center gap-3 rounded-full px-4 py-3.5 text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#249fff]", isActive ? "bg-[#1e1e29] text-white" : "text-[#4e5263] hover:bg-[#f2f0fa]")}><LayoutDashboard size={20} strokeWidth={1.6}/><span>Dashboard</span></NavLink>
             <div className="contents lg:grid lg:min-h-0 lg:content-start lg:gap-2 lg:overflow-y-auto lg:overscroll-contain">
             {([{to:"/expenses",label:"Todays Expense",icon:Receipt},{to:"/income",label:"Money In",icon:PhilippinePeso},{to:"/transfers",label:"Transfer Funds",icon:ArrowRightLeft},{to:"/receivables",label:"Receivables",icon:Landmark},{to:"/debts",label:"Debts",icon:CreditCard},{to:"/savings",label:"Savings",icon:PiggyBank},{to:"/wallets",label:"Wallets",icon:Wallet},{to:"/transactions",label:"Transaction History",icon:Receipt}]).map(({to,label,icon:Icon})=><NavLink key={to} to={to} className={({isActive})=>cn("flex items-center gap-3 rounded-full px-4 py-3.5 text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#249fff]",isActive?"bg-[#1e1e29] text-white":"text-[#4e5263] hover:bg-[#f2f0fa]")}><Icon size={20} strokeWidth={1.6}/><span>{label}</span></NavLink>)}
@@ -133,7 +137,10 @@ function AppShell() {
 
 
           <main ref={mainRef} className="min-w-0 pb-3 lg:col-start-2 lg:row-start-2 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:px-1" tabIndex={0}>
+          {sync.error ? <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-rose-50 p-4 text-sm text-rose-800"><span>Your latest changes have not been saved. Keep this page open and retry.</span><Button variant="secondary" onClick={retrySave}>Retry save</Button></div> : null}
           <Routes>
+            <Route path="/account" element={<AccountSecurity />} />
+            <Route path="/admin/users" element={<AdminUsers />} />
             <Route path="/" element={<Navigate to="/dashboard" replace />} />
             <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/income" element={<MoneyInWorkflow />} />

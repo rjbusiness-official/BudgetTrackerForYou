@@ -13,6 +13,8 @@
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
     "db:generate": "drizzle-kit generate",
     "build:github": "vite build --config vite.github.config.ts",
+    "typecheck:github": "tsc --project tsconfig.github.json --noEmit --incremental false",
+    "test:accounts": "node --test tests/admin-users.test.mjs tests/budget-reset.test.mjs tests/reset-password.test.mjs",
     "preview:github": "vite preview --config vite.github.config.ts"
   },
   "dependencies": {

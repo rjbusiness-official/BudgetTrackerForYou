@@ -1,52 +1,57 @@
 ﻿import type { BudgetState } from "@/src/types/budget";
 
-export const budgetDataRevision = "empty-budget-2026-10-15-reset-3";
+export const budgetDataRevision = "private-user-budget-v1";
 
-const currentCutoffId = "cutoff-2026-09-01";
-const nextCutoffId = "cutoff-2026-09-16";
-
-export const createDemoBudgetState = (): BudgetState => ({
+export const createDemoBudgetState = (): BudgetState => {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  const [year, month, day] = today.split("-").map(Number);
+  const monthKey = `${year}-${String(month).padStart(2, "0")}`;
+  const monthLabel = new Intl.DateTimeFormat("en", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(year, month - 1, 1)));
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const currentCutoffId = `cutoff-${monthKey}-01`;
+  const nextCutoffId = `cutoff-${monthKey}-16`;
+  return {
   dataRevision: budgetDataRevision,
   users: [
-    { id: "user-ruru", householdId: "budget-tracker-for-you-household", name: "Ruru", role: "husband" },
-    { id: "user-joselle", householdId: "budget-tracker-for-you-household", name: "Joselle", role: "wife" }
+    { id: "budget-owner", householdId: "my-household", name: "You", role: "husband" },
+    { id: "budget-partner", householdId: "my-household", name: "Partner", role: "wife" }
   ],
   household: {
-    id: "budget-tracker-for-you-household",
-    name: "Ruru and Joselle Household",
-    husbandUserId: "user-ruru",
-    wifeUserId: "user-joselle"
+    id: "my-household",
+    name: "My household",
+    husbandUserId: "budget-owner",
+    wifeUserId: "budget-partner"
   },
   profile: {
-    husbandName: "Ruru",
-    wifeName: "Joselle",
+    husbandName: "You",
+    wifeName: "Partner",
     currency: "PHP",
     cutoff1Start: 1,
     cutoff1End: 15,
     cutoff2Start: 16,
     cutoff2End: "end",
     theme: "light",
-    demoToday: "2026-09-12"
+    demoToday: today
   },
   cutoffs: [
     {
       id: currentCutoffId,
-      label: "September 1-15, 2026",
-      startDate: "2026-09-01",
-      endDate: "2026-09-15",
-      payday: "2026-09-15",
-      status: "current"
+      label: `${monthLabel}: 1–15`,
+      startDate: `${monthKey}-01`,
+      endDate: `${monthKey}-15`,
+      payday: `${monthKey}-15`,
+      status: day <= 15 ? "current" : "previous"
     },
     {
       id: nextCutoffId,
-      label: "September 16-30, 2026",
-      startDate: "2026-09-16",
-      endDate: "2026-09-30",
-      payday: "2026-09-30",
-      status: "future"
+      label: `${monthLabel}: 16–${lastDay}`,
+      startDate: `${monthKey}-16`,
+      endDate: `${monthKey}-${lastDay}`,
+      payday: `${monthKey}-${lastDay}`,
+      status: day <= 15 ? "future" : "current"
     }
   ],
-  activeCutoffId: currentCutoffId,
+  activeCutoffId: day <= 15 ? currentCutoffId : nextCutoffId,
   fundTransfers: [],
   incomes: [],
   salaryAllocations: [],
@@ -63,7 +68,8 @@ export const createDemoBudgetState = (): BudgetState => ({
   vacationPlans: [],
   familyShares: [],
   recurringTransactions: []
-});
+  };
+};
 
 // Reset pre-release data once; later saves retain the revision and their records.
 export const resetOutdatedBudget = (state: BudgetState): BudgetState =>

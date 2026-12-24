@@ -1,0 +1,12 @@
+{
+  "$schema": "https://supabase.com/schemas/config/v1.json",
+  "project_id": "BudgetTrackerForYou",
+  "auth": {
+    "enable_signup": false
+  },
+  "functions": {
+    "admin-users": {
+      "verify_jwt": true
+    }
+  }
+}

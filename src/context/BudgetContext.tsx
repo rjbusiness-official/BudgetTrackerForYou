@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { budgetDataRevision, createDemoBudgetState, resetOutdatedBudget } from "@/src/data/demoData";
 import { useAuth } from "@/src/context/AuthContext";
-import { supabase, supabaseHouseholdId } from "@/src/lib/supabase";
+import { supabase } from "@/src/lib/supabase";
 import type {
   Bill,
   BudgetCategory,
@@ -30,8 +30,6 @@ import { normalizeExpenseTypes } from "@/src/utils/expenseTypes";
 import { normalizeBillCategories } from "@/src/utils/monthlyBills";
 import { applyReceivable, applyReceivablePayment, receivableError, receivablePaymentError, migrateLendingExpenses } from "@/src/utils/finance";
 import type { Receivable, ReceivablePayment } from "@/src/types/budget";
-
-const storageKey = "budget-tracker-for-you-v1-empty";
 
 interface SalaryWorkflowInput {
  income: Omit<Income, "id">;
@@ -97,13 +95,12 @@ interface BudgetContextValue {
   state: BudgetState;
   actions: BudgetActions;
   sync: BudgetSyncStatus;
+  retrySave: () => void;
 }
 
 const BudgetContext = createContext<BudgetContextValue | null>(null);
 
 const hasId = <T extends object>(value: T): value is T & { id: string } => "id" in value && typeof value.id === "string" && Boolean(value.id);
-
-const legacyStorageKeys: string[] = [];
 
 const demoRecordIds = new Set([
   "inc-ruru-salary",
@@ -200,21 +197,17 @@ const cleanIncomingState = (state: BudgetState) => {
   const normalized = normalizeImportedState(resetOutdatedBudget(state));
   return recalculateSalarySavingsRecords(containsOldDemoData(normalized) ? createDemoBudgetState() : normalized);
 };
-const loadInitialState = () => {
-  if (typeof window === "undefined") return createDemoBudgetState();
-  try {
-    legacyStorageKeys.forEach((key) => window.localStorage.removeItem(key));
-    const raw = window.localStorage.getItem(storageKey);
-    if (!raw) return createDemoBudgetState();
-    return cleanIncomingState(JSON.parse(raw) as BudgetState);
-  } catch {
-    return createDemoBudgetState();
-  }
-};
-
 export function BudgetProvider({ children }: { children: React.ReactNode }) {
-  const { user, verifyPassword } = useAuth();
-  const [state, setState] = useState<BudgetState>(loadInitialState);
+  const { user } = useAuth();
+  return <AccountBudgetProvider key={user?.id || "signed-out"}>{children}</AccountBudgetProvider>;
+}
+
+function AccountBudgetProvider({ children }: { children: React.ReactNode }) {
+  const { user, verifyPassword, signOut } = useAuth();
+  const userId = user?.id;
+  const [state, setState] = useState<BudgetState>(createDemoBudgetState);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [saveAttempt, setSaveAttempt] = useState(0);
   const [remoteReady, setRemoteReady] = useState(!supabase);
   const [sync, setSync] = useState<BudgetSyncStatus>({
     isLoading: Boolean(supabase),
@@ -225,26 +218,20 @@ export function BudgetProvider({ children }: { children: React.ReactNode }) {
   });
 
   useEffect(() => {
-    if (!supabase || !user) {
-      setRemoteReady(true);
-      setSync((current) => ({ ...current, isLoading: false, source: "local" }));
-      return;
-    }
+    // Never hydrate a signed-in account from another account's browser cache.
+    try { window.localStorage.removeItem("budget-tracker-for-you-v1-empty"); } catch { /* Storage can be disabled; cloud loading still works. */ }
+    if (!supabase || !userId) return;
 
     let alive = true;
-    setRemoteReady(false);
-    setSync((current) => ({ ...current, isLoading: true, error: "", source: "supabase" }));
-
     supabase
-      .from("household_budgets")
+      .from("user_budgets")
       .select("budget_state, updated_at")
-      .eq("id", supabaseHouseholdId)
+      .eq("owner_id", userId)
       .limit(1)
       .then(({ data, error }) => {
         if (!alive) return;
         if (error) {
           setSync((current) => ({ ...current, isLoading: false, error: error.message }));
-          setRemoteReady(true);
           return;
         }
 
@@ -257,25 +244,23 @@ export function BudgetProvider({ children }: { children: React.ReactNode }) {
     return () => {
       alive = false;
     };
-  }, [user]);
+  }, [userId, loadAttempt]);
 
   useEffect(() => {
-    window.localStorage.setItem(storageKey, JSON.stringify(state));
     document.documentElement.classList.remove("dark");
 
     if (!supabase || !user || !remoteReady) return;
 
-    setSync((current) => ({ ...current, isSaving: true, error: "" }));
     const saveClient = supabase;
     const timeout = window.setTimeout(() => {
+      setSync((current) => ({ ...current, isSaving: true, error: "" }));
       saveClient
-        .from("household_budgets")
+        .from("user_budgets")
         .upsert({
-          id: supabaseHouseholdId,
           owner_id: user.id,
           budget_state: state,
           updated_at: new Date().toISOString()
-        }, { onConflict: "id" })
+        }, { onConflict: "owner_id" })
         .then(({ error }) => {
           setSync((current) => ({
             ...current,
@@ -288,7 +273,7 @@ export function BudgetProvider({ children }: { children: React.ReactNode }) {
     }, 700);
 
     return () => window.clearTimeout(timeout);
-  }, [remoteReady, state, user]);
+  }, [remoteReady, state, user, saveAttempt]);
 
   const setActiveCutoff = useCallback((cutoffId: string) => {
     setState((current) => ({ ...current, activeCutoffId: cutoffId }));
@@ -656,6 +641,8 @@ export function BudgetProvider({ children }: { children: React.ReactNode }) {
     setMonthlyBillCategories,
     recordSalaryWorkflow,
     updateDebtPlan,
+    upsertVacationPlan,
+    deleteVacationPlan,
     setActiveCutoff,
     updateProfile,
     resetDemoData,
@@ -690,7 +677,17 @@ export function BudgetProvider({ children }: { children: React.ReactNode }) {
     deleteFamilyShare
   ]);
 
-  return <BudgetContext.Provider value={{ state, actions, sync }}>{children}</BudgetContext.Provider>;
+  if (!remoteReady) {
+    return <main className="flex min-h-screen items-center justify-center bg-[#ded8ff] p-6">
+      <section className="w-full max-w-md rounded-3xl bg-white p-6 text-center">
+        <h1 className="text-xl font-semibold">{sync.error ? "Unable to load your budget" : "Loading your budget"}</h1>
+        <p className="mt-3 text-sm text-slate-600">{sync.error ? "Your saved data has not been changed. Please retry or contact your administrator." : "Opening your private workspace."}</p>
+        {sync.error ? <button className="mt-4 rounded-xl bg-slate-900 px-4 py-3 text-white" onClick={() => { setSync((current) => ({ ...current, isLoading: true, error: "" })); setLoadAttempt((attempt) => attempt + 1); }}>Retry</button> : null}
+        {sync.error ? <button className="ml-3 mt-4 rounded-xl border px-4 py-3" onClick={() => void signOut()}>Sign out</button> : null}
+      </section>
+    </main>;
+  }
+  return <BudgetContext.Provider value={{ state, actions, sync, retrySave: () => setSaveAttempt((attempt) => attempt + 1) }}>{children}</BudgetContext.Provider>;
 }
 
 export const useBudget = () => {

@@ -8,13 +8,15 @@ import type { User as SupabaseUser } from "@supabase/supabase-js";
 import { AmountPrivacyProvider } from "./AmountPrivacyContext";
 import { Heart, PhilippinePeso } from "lucide-react";
 import { Button, Field, cn, inputClass } from "@/src/components/ui";
-import { isSupabaseConfigured, supabase, supabaseLoginEmail, supabaseLoginUsername, supabaseUrl, supabasePublishableKey } from "@/src/lib/supabase";
+import { isSupabaseConfigured, supabase, supabaseUrl, supabasePublishableKey } from "@/src/lib/supabase";
+import { accountName, isAdminUser } from "@/src/lib/account";
 
 type AuthStatus = "checking" | "signed-out" | "signed-in";
 
 interface AuthContextValue {
   user: SupabaseUser | null;
   username: string;
+  isAdmin: boolean;
   signOut: () => Promise<void>;
   verifyPassword: (password: string) => Promise<void>;
 }
@@ -31,10 +33,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!supabase) return;
     let alive = true;
 
-    supabase.auth.getSession().then(({ data }) => {
+    supabase.auth.getSession().then(({ data, error: sessionError }) => {
       if (!alive) return;
+      if (sessionError) setError("Your session could not be restored. Please sign in again.");
       setUser(data.session?.user || null);
       setStatus(data.session?.user ? "signed-in" : "signed-out");
+    }).catch(() => {
+      if (!alive) return;
+      setError("Unable to restore your session. Please sign in again.");
+      setStatus("signed-out");
     });
 
     const { data } = supabase.auth.onAuthStateChange((_event, session) => {
@@ -50,7 +57,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     if (!supabase) return;
-    await supabase.auth.signOut();
+    const { error } = await supabase.auth.signOut();
+    if (error) throw new Error("Unable to sign out. Please try again.");
   }, []);
 
   const signIn = useCallback(async (event: FormEvent<HTMLFormElement>) => {
@@ -59,19 +67,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setError("");
     setSubmitting(true);
     const form = new FormData(event.currentTarget);
-    const username = String(form.get("username") || "").trim();
+    const email = String(form.get("email") || "").trim();
     const password = String(form.get("password") || "");
-    const email = username.toLowerCase() === supabaseLoginUsername.toLowerCase() ? supabaseLoginEmail : username;
-
-    if (username.toLowerCase() !== supabaseLoginUsername.toLowerCase() && !username.includes("@")) {
-      setError("Please use the household username.");
+    try {
+      const { error: signInError } = await supabase.auth.signInWithPassword({ email, password });
+      if (signInError) setError("Login failed. Please check your email and password.");
+    } catch {
+      setError("Unable to connect. Please try again.");
+    } finally {
       setSubmitting(false);
-      return;
     }
-
-    const { error: signInError } = await supabase.auth.signInWithPassword({ email, password });
-    if (signInError) setError("Login failed. Please check the username and password.");
-    setSubmitting(false);
   }, []);
 
   const verifyPassword = useCallback(async (password: string) => {
@@ -82,7 +87,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await verifyResetPassword(verificationClient.auth, user, password);
   }, [user]);
 
-  const value = useMemo<AuthContextValue>(() => ({ user, username: supabaseLoginUsername, signOut, verifyPassword }), [signOut, user, verifyPassword]);
+  const value = useMemo<AuthContextValue>(() => ({ user, username: accountName(user), isAdmin: isAdminUser(user), signOut, verifyPassword }), [signOut, user, verifyPassword]);
 
   if (!isSupabaseConfigured) {
     return <AuthShell title="Supabase setup needed" message="Add your Supabase URL and publishable key before logging in." />;
@@ -108,17 +113,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               </div>
             </div>
             <form className="mt-6 grid gap-4" onSubmit={signIn}>
-              <Field label="Username">
-                <input className={inputClass} name="username" autoComplete="username" defaultValue={supabaseLoginUsername} required />
+              <Field label="Email address">
+                <input className={inputClass} name="email" type="email" autoComplete="username" required />
               </Field>
               <Field label="Password">
                 <input className={inputClass} name="password" type="password" autoComplete="current-password" required />
               </Field>
               {error ? <p className="rounded-lg border border-[#fac1cf] bg-[#fff1f4] px-3 py-2 text-sm font-semibold text-[#c43d5c]">{error}</p> : null}
-              <Button type="submit" disabled={submitting} className="w-full">
+              <Button type="submit" disabled={submitting} confirm={false} className="w-full">
                 {submitting ? "Signing in..." : "Sign in"}
               </Button>
             </form>
+            <p className="mt-4 text-sm text-slate-500">Use the account created by your administrator. Your budget is private to your account.</p>
           </section>
         </main>
       </AuthContext.Provider>

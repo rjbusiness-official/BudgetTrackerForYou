@@ -1,0 +1,86 @@
+import { readFile } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import assert from "node:assert/strict";
+import { createClient } from "@supabase/supabase-js";
+
+const projectRef = "ntvaylvjqeculcgdsanw";
+const url = `https://${projectRef}.supabase.co`;
+const keyResult = spawnSync("cmd.exe", ["/d", "/s", "/c", `npx.cmd --yes supabase projects api-keys --remote=${projectRef} --reveal --output json`], { encoding: "utf8", windowsHide: true });
+if (keyResult.status !== 0) throw new Error("Unable to load verification credentials. No keys were printed.");
+let keys;
+try { keys = JSON.parse(keyResult.stdout); } catch { throw new Error("Unable to parse verification credentials."); }
+const serverKey = keys.find((key) => key.name === "service_role")?.api_key;
+const publicKey = keys.find((key) => key.type === "publishable")?.api_key;
+if (!serverKey || !publicKey) throw new Error("Required project credentials are unavailable.");
+const options = { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } };
+const privileged = createClient(url, serverKey, options);
+const admin = createClient(url, publicKey, options);
+const accounts = [];
+const clients = [];
+const loginFile = await readFile(new URL("../outputs/admin-login.txt", import.meta.url), "utf8");
+const password = /^Password: (.+)$/m.exec(loginFile)?.[1]?.trim();
+if (!password) throw new Error("The local admin login file is unavailable.");
+
+try {
+  const signIn = await admin.auth.signInWithPassword({ email: "rj.business0416@gmail.com", password });
+  if (signIn.error) throw new Error("Admin verification sign-in failed.");
+  assert.equal(signIn.data.user.app_metadata.role, "admin");
+  const list = await admin.functions.invoke("admin-users", { body: { action: "list" } });
+  if (list.error) throw new Error("The deployed admin function rejected the admin account.");
+  assert.ok(list.data.users.some((user) => user.id === signIn.data.user.id));
+
+  for (const suffix of ["a", "b"]) {
+    const email = `budget-verification-${Date.now()}-${suffix}@example.invalid`;
+    const testPassword = `Bt!${randomBytes(24).toString("base64url")}9aZ`;
+    const created = await admin.functions.invoke("admin-users", { body: { action: "create", name: "Disposable verification account", email, password: testPassword } });
+    if (created.error) throw new Error("The deployed admin function could not create a normal account.");
+    accounts.push(created.data.user.id);
+    const client = createClient(url, publicKey, options);
+    clients.push(client);
+    const session = await client.auth.signInWithPassword({ email, password: testPassword });
+    if (session.error) throw new Error("A created normal account could not sign in.");
+    assert.equal(session.data.user.app_metadata.role, "user");
+  }
+  const [ownerA, ownerB] = accounts;
+  const [clientA, clientB] = clients;
+  const ownSave = await clientA.from("user_budgets").upsert({ owner_id: ownerA, budget_state: { verification: "private-to-a" } });
+  assert.equal(ownSave.error, null);
+  const ownRead = await clientA.from("user_budgets").select("owner_id,budget_state");
+  assert.equal(ownRead.error, null);
+  assert.equal(ownRead.data.length, 1);
+  assert.equal(ownRead.data[0].owner_id, ownerA);
+  const otherRead = await clientB.from("user_budgets").select("owner_id,budget_state").eq("owner_id", ownerA);
+  assert.equal(otherRead.error, null);
+  assert.equal(otherRead.data.length, 0);
+  const foreignWrite = await clientB.from("user_budgets").upsert({ owner_id: ownerA, budget_state: {} });
+  assert.ok(foreignWrite.error);
+  const otherDelete = await clientB.from("user_budgets").delete().eq("owner_id", ownerA).select("owner_id");
+  assert.equal(otherDelete.data.length, 0);
+  const adminRead = await admin.from("user_budgets").select("owner_id").eq("owner_id", ownerA);
+  assert.equal(adminRead.error, null);
+  assert.equal(adminRead.data.length, 0);
+  const saveB = await clientB.from("user_budgets").upsert({ owner_id: ownerB, budget_state: { verification: "private-to-b" } });
+  assert.equal(saveB.error, null);
+  await clientB.auth.updateUser({ data: { role: "admin" } });
+  const denied = await clientB.functions.invoke("admin-users", { body: { action: "list" } });
+  assert.ok(denied.error);
+  assert.equal(denied.error.context?.status, 403);
+  const anonymous = createClient(url, publicKey, options);
+  const signup = await anonymous.auth.signUp({ email: `unapproved-${Date.now()}@example.invalid`, password: "This-is-only-a-disabled-signup-test!" });
+  assert.ok(signup.error);
+  console.log("PASS: admin login, account listing and creation, normal-user login, private read/write, cross-account denial, admin budget isolation, metadata forgery denial, and disabled public signup.");
+} finally {
+  const failures = [];
+  for (const client of clients) {
+    const result = await client.auth.signOut();
+    if (result.error) failures.push("test session sign-out");
+  }
+  for (const id of accounts) {
+    const result = await privileged.auth.admin.deleteUser(id);
+    if (result.error) failures.push("test account removal");
+  }
+  await admin.auth.signOut();
+  if (failures.length) throw new Error(`Verification cleanup needs attention: ${failures.join(", ")}`);
+  console.log("Cleanup complete: disposable test accounts and their budget rows removed.");
+}
