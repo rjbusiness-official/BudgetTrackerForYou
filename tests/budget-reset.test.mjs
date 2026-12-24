@@ -21,3 +21,32 @@ test("records entered after the reset survive subsequent loads", () => {
  assert.equal(resetOutdatedBudget(fresh), fresh);
  assert.equal(resetOutdatedBudget(fresh).incomes.length, 1);
 });
+
+const providerSource = await readFile(new URL("../src/context/BudgetContext.tsx", import.meta.url), "utf8");
+const resetSource = providerSource.slice(providerSource.indexOf("  const resetDemoData = useCallback"), providerSource.indexOf("  const importData = useCallback"));
+function resetAction({ userId = "owner-a", ready = true, verify = async () => {} } = {}) {
+ let state = { incomes: [{ id: "saved-income" }] };
+ const context = { userId, remoteReady: ready, verifyPassword: verify, createDemoBudgetState, useCallback: action => action, setState: next => { state = next; } };
+ vm.runInNewContext(ts.transpileModule(resetSource + "\nglobalThis.reset = resetDemoData;", { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, context);
+ return { reset: context.reset, state: () => state };
+}
+
+test("reset waits for password verification and affects only that account's budget state", async () => {
+ let approve; let password;
+ const ownerA = resetAction({ verify: input => { password = input; return new Promise(resolve => { approve = resolve; }); } });
+ const ownerB = resetAction({ userId: "owner-b" });
+ const pending = ownerA.reset("correct-password");
+ assert.equal(ownerA.state().incomes.length, 1);
+ assert.equal(password, "correct-password");
+ approve(); await pending;
+ assert.equal(ownerA.state().incomes.length, 0);
+ assert.equal(ownerB.state().incomes.length, 1);
+});
+
+test("signed-out, loading and failed-password resets leave saved records unchanged", async () => {
+ for (const options of [{ userId: null }, { ready: false }, { verify: async () => { throw new Error("Wrong password"); } }]) {
+  const action = resetAction(options);
+  await assert.rejects(action.reset("password"));
+  assert.equal(action.state().incomes.length, 1);
+ }
+});

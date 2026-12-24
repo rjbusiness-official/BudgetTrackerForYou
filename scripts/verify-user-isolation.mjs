@@ -2,6 +2,11 @@ import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import assert from "node:assert/strict";
 import { createClient } from "@supabase/supabase-js";
+import { readFile } from "node:fs/promises";
+import ts from "typescript";
+
+const budgetSource = await readFile(new URL("../src/data/demoData.ts", import.meta.url), "utf8");
+const { createDemoBudgetState } = await import("data:text/javascript;base64," + Buffer.from(ts.transpileModule(budgetSource, { compilerOptions: { module: ts.ModuleKind.ESNext } }).outputText).toString("base64"));
 
 const projectRef = "ntvaylvjqeculcgdsanw";
 const url = `https://${projectRef}.supabase.co`;
@@ -97,6 +102,15 @@ try {
   assert.equal((await clientA.from("user_budgets").upsert({ owner_id: ownerA, budget_state: removedWalletA })).error, null);
   assert.deepEqual((await clientA.from("user_budgets").select("budget_state").single()).data.budget_state, removedWalletA);
   assert.deepEqual((await clientB.from("user_budgets").select("budget_state").single()).data.budget_state, householdB);
+  // Reset the same private row used by the app, with its actual empty-budget factory.
+  const resetBudgetA = createDemoBudgetState();
+  const resetA = await clientA.from("user_budgets").upsert({ owner_id: ownerA, budget_state: resetBudgetA }, { onConflict: "owner_id" });
+  assert.equal(resetA.error, null);
+  assert.deepEqual((await clientA.from("user_budgets").select("budget_state").single()).data.budget_state, resetBudgetA);
+  assert.deepEqual((await clientB.from("user_budgets").select("budget_state").single()).data.budget_state, householdB);
+  const accountAfterReset = await clientA.auth.getUser();
+  assert.equal(accountAfterReset.data.user.id, ownerA);
+  assert.ok((await clientA.from("account_usernames").select("username").single()).data.username);
   await clientB.auth.updateUser({ data: { role: "admin" } });
   const denied = await clientB.functions.invoke("admin-users", { body: { action: "list" } });
   assert.ok(denied.error);
@@ -104,7 +118,7 @@ try {
   const anonymous = createClient(url, publicKey, options);
   const signup = await anonymous.auth.signUp({ email: `unapproved-${Date.now()}@example.invalid`, password: "This-is-only-a-disabled-signup-test!" });
   assert.ok(signup.error);
-  console.log("PASS: admin email login, username account creation, normal username login, name/username changes with unchanged identity, private household names and wallet additions/deletions, cross-account denial, admin budget isolation, metadata forgery denial, and disabled public signup.");
+  console.log("PASS: admin email login, username account creation, normal username login, name/username changes with unchanged identity, private household settings, reset affects only its owner and preserves login, cross-account denial, admin budget isolation, metadata forgery denial, and disabled public signup.");
 } finally {
   const failures = [];
   for (const client of clients) {

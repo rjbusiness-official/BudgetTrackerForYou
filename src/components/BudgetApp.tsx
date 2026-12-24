@@ -422,7 +422,7 @@ function SettingsPage() {
     try {
       await data.actions.resetDemoData(resetPassword);
       setResetOpen(false); setResetPassword("");
-      setResetNotice("All budget data has been reset.");
+      setResetNotice("Your budget data has been reset. Other users' data is unchanged.");
     } catch (error) {
       setResetError(error instanceof Error ? error.message : "Unable to verify your password. Please try again.");
     } finally { setResetting(false); }
@@ -454,10 +454,10 @@ function SettingsPage() {
     {resetNotice && <p role="status" className="text-sm text-emerald-700">{resetNotice}</p>}
     {resetOpen && <Modal title="Reset All Data" onClose={closeReset}>
       <form onSubmit={confirmReset} className="grid gap-4" aria-busy={resetting}>
-        <p className="text-sm leading-6 text-slate-600">This clears all budget records and custom settings. Enter your account login password to confirm.</p>
+        <p className="text-sm leading-6 text-slate-600">This clears only your budget records and custom settings. Other users’ data and your login account will stay unchanged. Enter your account login password to confirm.</p>
         <Field label="Account login password"><input className={inputClass} type="password" name="resetPassword" autoComplete="current-password" required autoFocus disabled={resetting} value={resetPassword} onChange={event => setResetPassword(event.target.value)} /></Field>
         {resetError && <p role="alert" className="text-sm text-rose-700">{resetError}</p>}
-        <div className="flex flex-wrap justify-end gap-2"><Button variant="secondary" disabled={resetting} onClick={closeReset}>Cancel</Button><Button confirm="Reset all budget data? This cannot be undone." loading={resetting} variant="danger" type="submit" disabled={resetting || !resetPassword}>{resetting ? "Verifying password…" : "Reset All Data"}</Button></div>
+        <div className="flex flex-wrap justify-end gap-2"><Button variant="secondary" disabled={resetting} onClick={closeReset}>Cancel</Button><Button confirm="Reset only your budget data? Other users’ data will not be affected. This cannot be undone." loading={resetting} variant="danger" type="submit" disabled={resetting || !resetPassword}>{resetting ? "Verifying password…" : "Reset All Data"}</Button></div>
       </form>
     </Modal>}
   </div>;

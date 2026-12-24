@@ -288,10 +288,11 @@ function AccountBudgetProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const resetDemoData = useCallback(async (password: string) => {
+    if (!userId) throw new Error("Sign in again before resetting your budget.");
     if (!remoteReady) throw new Error("Wait for your budget to finish loading before resetting.");
     await verifyPassword(password);
     setState(createDemoBudgetState());
-  }, [remoteReady, verifyPassword]);
+  }, [userId, remoteReady, verifyPassword]);
 
   const importData = useCallback((nextState: BudgetState) => setState(cleanIncomingState({ ...nextState, dataRevision: budgetDataRevision })), []);
 
